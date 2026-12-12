@@ -122,7 +122,10 @@ test('la memoria no crece al ir y volver entre salas', async ({ page }) => {
     const { geometrias, texturas, salas } = await estado(page);
     medidas.push({ geometrias, texturas, salas });
   }
-  expect(medidas[1]).toEqual(medidas[0]);
+  // Lo que se vigila es que no crezca: según el momento de la medida puede quedar algo menos.
+  expect(medidas[1].salas).toBe(1);
+  expect(medidas[1].geometrias).toBeLessThanOrEqual(medidas[0].geometrias);
+  expect(medidas[1].texturas).toBeLessThanOrEqual(medidas[0].texturas);
 });
 
 test('el vestíbulo lleva a los artículos de inicio', async ({ page }) => {

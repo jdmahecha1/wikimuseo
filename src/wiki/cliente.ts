@@ -66,6 +66,15 @@ export class Lru<K, V> {
   }
 }
 
+/** Retry-After puede venir en segundos o como fecha HTTP. */
+export function segundosDeEspera(valor: string | null, ahora = Date.now()): number | null {
+  if (!valor) return null;
+  const n = Number(valor);
+  if (Number.isFinite(n)) return Math.max(0, n);
+  const fecha = Date.parse(valor);
+  return Number.isNaN(fecha) ? null : Math.max(0, (fecha - ahora) / 1000);
+}
+
 export function normalizarTitulo(t: string): string {
   const limpio = t.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   return limpio.charAt(0).toUpperCase() + limpio.slice(1);
@@ -80,8 +89,13 @@ export class ClienteWiki {
 
   constructor(private buscar: Buscador = (u, i) => fetch(u, i)) {}
 
+  /** Hasta cuándo esperar antes de pedir más: un 429 pausa todas las peticiones, no solo la que lo recibió. */
+  private pausaHasta = 0;
+
   private async json<T>(url: string): Promise<T> {
     for (let intento = 0; ; intento++) {
+      const falta = this.pausaHasta - Date.now();
+      if (falta > 0) await this.dormir(falta);
       const r = await this.cola.correr(async () => {
         this.peticiones++;
         try {
@@ -93,13 +107,22 @@ export class ClienteWiki {
       if (r.status === 429 || r.status === 503) {
         // La API pide respetar Retry-After o esperar al menos 5 s con espera creciente.
         if (intento >= 2) throw new ErrorWiki('limite', 'Wikipedia pidió ir más despacio');
-        const segundos = Number(r.headers.get('retry-after')) || 5 * 2 ** intento;
-        await this.dormir(Math.min(segundos, 60) * 1000);
+        const segundos = segundosDeEspera(r.headers.get('retry-after')) ?? 5 * 2 ** intento;
+        this.pausaHasta = Math.max(this.pausaHasta, Date.now() + Math.min(segundos, 60) * 1000);
         continue;
       }
       if (r.status === 404) throw new ErrorWiki('no-existe', 'El artículo no existe');
       if (!r.ok) throw new ErrorWiki('red', `Wikipedia respondió ${r.status}`);
-      return (await r.json()) as T;
+      const datos = (await r.json()) as T & { error?: { code?: string } };
+      // La API de acción responde 200 con un objeto de error (por ejemplo, ratelimited o maxlag).
+      const codigo = datos?.error?.code;
+      if (codigo === 'ratelimited' || codigo === 'maxlag') {
+        if (intento >= 2) throw new ErrorWiki('limite', 'Wikipedia pidió ir más despacio');
+        this.pausaHasta = Math.max(this.pausaHasta, Date.now() + 5000 * 2 ** intento);
+        continue;
+      }
+      if (codigo === 'missingtitle' || codigo === 'invalidtitle') throw new ErrorWiki('no-existe', 'El artículo no existe');
+      return datos;
     }
   }
 
@@ -119,17 +142,27 @@ export class ClienteWiki {
     const ya = this.enCurso.get(clave);
     if (ya) return ya;
     const p = this.descargar(idioma, normalizarTitulo(titulo))
-      .then((a) => {
-        this.cache.set(clave, a);
-        this.cache.set(`${idioma}:${a.titulo}`, a);
+      .then(({ articulo: a, completo }) => {
+        if (completo) {
+          this.cache.set(clave, a);
+          this.cache.set(`${idioma}:${a.titulo}`, a);
+        }
         return a;
       })
-      .finally(() => this.enCurso.delete(clave));
+      .finally(() => {
+        if (this.enCurso.get(clave) === p) this.enCurso.delete(clave);
+      });
     this.enCurso.set(clave, p);
     return p;
   }
 
-  private async descargar(idioma: string, titulo: string): Promise<Articulo> {
+  private async descargar(idioma: string, titulo: string): Promise<{ articulo: Articulo; completo: boolean }> {
+    let completo = true;
+    // Un artículo sin introducción o sin imágenes es normal (404 o error de la API); un límite o un corte de red, no.
+    const parcial = <T>(respaldo: T) => (e: unknown): T => {
+      if (!(e instanceof ErrorWiki && e.tipo === 'no-existe')) completo = false;
+      return respaldo;
+    };
     const ruta = encodeURIComponent(titulo.replace(/ /g, '_'));
     const [texto, intro, medios] = await Promise.all([
       this.json<RespuestaExtracto>(
@@ -137,8 +170,8 @@ export class ClienteWiki {
       ),
       this.json<RespuestaParse>(
         this.api(idioma, { action: 'parse', page: titulo, section: '0', prop: 'text', redirects: '1', disableeditsection: '1', disablelimitreport: '1' }),
-      ).catch(() => null),
-      this.json<{ items?: ElementoMedio[] }>(`https://${idioma}.wikipedia.org/api/rest_v1/page/media-list/${ruta}`).catch(() => ({ items: [] })),
+      ).catch(parcial(null)),
+      this.json<{ items?: ElementoMedio[] }>(`https://${idioma}.wikipedia.org/api/rest_v1/page/media-list/${ruta}`).catch(parcial({ items: [] as ElementoMedio[] })),
     ]);
     const pagina = texto.query?.pages?.[0];
     if (!pagina || pagina.missing || pagina.invalid) throw new ErrorWiki('no-existe', `No hay un artículo llamado «${titulo}»`);
@@ -154,13 +187,14 @@ export class ClienteWiki {
           prop: 'imageinfo',
           iiprop: 'url|size|extmetadata|mime',
           iiurlwidth: '500',
-          iiextmetadatafilter: 'Artist|LicenseShortName|Credit',
+          iiextmetadatafilter: 'Artist|LicenseShortName|Credit|NonFree',
+          iiextmetadatalanguage: idioma,
           titles: candidatos.map((c) => c.title).join('|'),
         }),
-      ).catch(() => null);
+      ).catch(parcial(null));
       infos = r?.query?.pages ?? [];
     }
-    return {
+    const articulo: Articulo = {
       idioma,
       titulo: pagina.title,
       resumen,
@@ -169,13 +203,14 @@ export class ClienteWiki {
       enlaces: intro?.parse?.text ? extraerEnlaces(intro.parse.text, pagina.title) : [],
       url: pagina.fullurl ?? `https://${idioma}.wikipedia.org/wiki/${ruta}`,
     };
+    return { articulo, completo };
   }
 
   /** Sugerencias para el buscador del vestíbulo. */
   async sugerir(idioma: string, texto: string): Promise<{ titulo: string; descripcion: string }[]> {
     const q = texto.trim();
     if (q.length < 2) return [];
-    const r = await this.json<{ query?: { pages?: { title: string; index: number; description?: string }[] } }>(
+    const r = await this.json<{ query?: { pages?: { title: string; index?: number; description?: string }[] } }>(
       this.api(idioma, {
         action: 'query',
         generator: 'prefixsearch',
@@ -187,7 +222,7 @@ export class ClienteWiki {
       }),
     );
     return (r.query?.pages ?? [])
-      .sort((a, b) => a.index - b.index)
+      .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
       .map((p) => ({ titulo: p.title, descripcion: p.description ?? '' }));
   }
 

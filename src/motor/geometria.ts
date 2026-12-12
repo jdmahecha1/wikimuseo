@@ -61,6 +61,8 @@ export function mover(x: number, z: number, dx: number, dz: number, muros: Segme
   let px = x;
   let pz = z;
   for (let i = 0; i < pasos; i++) {
+    const antesX = px;
+    const antesZ = pz;
     px += dx / pasos;
     pz += dz / pasos;
     for (let vuelta = 0; vuelta < 3; vuelta++) {
@@ -72,12 +74,16 @@ export function mover(x: number, z: number, dx: number, dz: number, muros: Segme
         const d = Math.hypot(ex, ez);
         if (d < radio) {
           if (d < 1e-6) {
-            // Justo encima de la línea: empujar por la normal del muro.
-            const nx = -(m.z2 - m.z1);
-            const nz = m.x2 - m.x1;
+            // Justo encima de la línea: volver por el lado del muro desde el que se venía.
+            let nx = -(m.z2 - m.z1);
+            let nz = m.x2 - m.x1;
             const nl = Math.hypot(nx, nz) || 1;
-            px += (nx / nl) * radio;
-            pz += (nz / nl) * radio;
+            if ((antesX - c.x) * nx + (antesZ - c.z) * nz < 0) {
+              nx = -nx;
+              nz = -nz;
+            }
+            px = c.x + (nx / nl) * radio;
+            pz = c.z + (nz / nl) * radio;
           } else {
             px = c.x + (ex / d) * radio;
             pz = c.z + (ez / d) * radio;

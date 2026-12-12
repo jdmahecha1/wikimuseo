@@ -70,6 +70,17 @@ describe('disposición de una sala', () => {
     expect(d.puertas[0].x).toBeCloseTo(0);
   });
 
+  it('la imagen principal ocupa el centro del fondo, frente a la entrada, y ahí no va puerta', () => {
+    const a = articulo(5, 9);
+    const d = disponer(a);
+    const centro = d.cuadros.find((c) => Math.abs(c.x) < 1e-9 && Math.abs(c.z + d.fondo) < 1e-9);
+    expect(centro).toBeDefined();
+    // Es la primera imagen de la introducción.
+    expect(centro!.imagen).toBe(a.imagenes[0]);
+    expect(d.puertas.some((p) => Math.abs(p.x) < 1e-9 && Math.abs(p.z + d.fondo) < 1e-9)).toBe(false);
+    expect(centro!.ancho).toBeGreaterThan(2.4);
+  });
+
   it('los muros dejan un hueco del ancho de la puerta frente a cada puerta', () => {
     const d = disponer(articulo(2, 5));
     for (const p of d.puertas) {
@@ -130,6 +141,13 @@ describe('geometría', () => {
   it('no atraviesa un muro aunque el paso sea largo', () => {
     const muro = { x1: -5, z1: 0, x2: 5, z2: 0 };
     expect(mover(0, -0.5, 0, 5, [muro], 0.3).z).toBeLessThan(0);
+  });
+
+  it('si el centro cae justo sobre el muro, vuelve por el lado desde el que venía', () => {
+    const muro = { x1: -5, z1: 0, x2: 5, z2: 0 };
+    // Un paso que deja el centro exactamente sobre la línea, viniendo desde z > 0 y desde z < 0.
+    expect(mover(0, 0.1, 0, -0.1, [muro], 0.3).z).toBeGreaterThan(0);
+    expect(mover(0, -0.1, 0, 0.1, [muro], 0.3).z).toBeLessThan(0);
   });
 
   it('cabe por el hueco de una puerta', () => {

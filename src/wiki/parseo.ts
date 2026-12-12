@@ -7,7 +7,8 @@ const SECCIONES_IGNORADAS = new Set(
     'fuentes', 'notas y referencias', 'lecturas adicionales', 'galería', 'galeria',
     'references', 'notes', 'see also', 'external links', 'bibliography', 'further reading', 'sources', 'gallery',
     'referências', 'ver também', 'ligações externas', 'bibliografia', 'notes et références', 'voir aussi',
-    'liens externes', 'note', 'voci correlate', 'collegamenti esterni', 'einzelnachweise', 'weblinks', 'literatur',
+    'liens externes', 'annexes', 'note', 'voci correlate', 'collegamenti esterni', 'altri progetti', 'einzelnachweise', 'weblinks', 'literatur',
+    'siehe auch', 'referències', 'vegeu també', 'enllaços externs', 'notes i referències',
   ].map((s) => s.toLowerCase()),
 );
 
@@ -17,11 +18,19 @@ const ESPACIOS = new Set(
     'archivo', 'file', 'imagen', 'image', 'categoría', 'category', 'plantilla', 'template', 'wikipedia', 'ayuda', 'help',
     'especial', 'special', 'portal', 'anexo', 'usuario', 'user', 'discusión', 'talk', 'wikiproyecto', 'módulo', 'module',
     'mediawiki', 'wikcionario', 'wiktionary', 'arquivo', 'ficheiro', 'categoria', 'predefinição', 'fichier', 'catégorie',
-    'modèle', 'file', 'categoria', 'datei', 'kategorie', 'vorlage', 'hilfe', 'spezial', 'wp', 'w', 'wikt', 'commons', 's', 'q', 'b', 'n', 'd',
+    'modèle', 'aide', 'spécial', 'utilisateur', 'projet', 'datei', 'bild', 'kategorie', 'vorlage', 'hilfe', 'spezial', 'benutzer', 'benutzerin', 'modul',
+    'immagine', 'aiuto', 'speciale', 'utente', 'progetto', 'modulo', 'ajuda', 'usuário', 'usuária', 'utilizador', 'wikiprojeto',
+    'fitxer', 'imatge', 'categoria', 'plantilla', 'viquipèdia', 'viquiprojecte', 'usuari', 'usuària', 'discussió', 'mòdul',
+    'wp', 'w', 'wikt', 'commons', 's', 'q', 'b', 'n', 'd',
   ].map((s) => s.toLowerCase()),
 );
 
-const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const ENTIDADES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'",
+  copy: '©', reg: '®', ndash: '-', mdash: '-', hellip: '...', laquo: '«', raquo: '»', middot: '·',
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü', ccedil: 'ç',
+  agrave: 'à', egrave: 'è', ograve: 'ò', auml: 'ä', ouml: 'ö', szlig: 'ß',
+};
 
 export function decodificarEntidades(s: string): string {
   return s.replace(/&(#x?[0-9a-f]+|[a-z]+|#39);/gi, (todo, cod: string) => {
@@ -35,7 +44,8 @@ export function decodificarEntidades(s: string): string {
 
 /** Quita etiquetas HTML y deja texto plano en una línea. */
 export function textoDeHtml(html: string): string {
-  return limpiarTexto(decodificarEntidades(html.replace(/<[^>]*>/g, ' ')));
+  const sinEstilos = html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ');
+  return limpiarTexto(decodificarEntidades(sinEstilos.replace(/<[^>]*>/g, ' ')));
 }
 
 /** Quita caracteres invisibles que deja TextExtracts y junta espacios. */
@@ -127,7 +137,7 @@ export function extraerEnlaces(html: string, propio: string): string[] {
     let m: RegExpExecArray | null;
     while ((m = re.exec(fuente))) {
       const attrs = m[1];
-      if (/class="[^"]*\b(new|mw-disambig|external|mw-file-description|image)\b/.test(attrs)) continue;
+      if (/class="[^"]*\b(new|mw-disambig|external|extiw|mw-file-description|image)\b/.test(attrs)) continue;
       const href = /href="([^"]+)"/.exec(attrs)?.[1];
       if (!href) continue;
       const t = tituloDeHref(decodificarEntidades(href));
@@ -188,9 +198,15 @@ export function armarImagenes(medios: ElementoMedio[], infos: InfoArchivo[], max
     const ii = porClave.get(clave)?.imageinfo?.[0];
     if (!ii || !ii.thumburl) continue;
     if (ii.width < 180 || ii.height < 140) continue;
+    // Proporciones extremas (cintas, columnas) se ven mal como cuadro.
+    const prop = ii.width / ii.height;
+    if (prop > 3.5 || prop < 0.3) continue;
     const meta = ii.extmetadata ?? {};
+    // Los archivos de uso no libre (fair use en en.wikipedia) no se exhiben.
+    const noLibre = String(meta.NonFree?.value ?? '').toLowerCase();
+    if (noLibre === 'true' || noLibre === '1') continue;
     const licencia = textoDeHtml(meta.LicenseShortName?.value ?? '');
-    if (!licencia) continue;
+    if (!licencia || /fair use|non-free|uso justo/i.test(licencia)) continue;
     const autor = textoDeHtml(meta.Artist?.value ?? '') || textoDeHtml(meta.Credit?.value ?? '') || 'Autor desconocido';
     salida.push({
       archivo: m.title,

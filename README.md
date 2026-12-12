@@ -2,6 +2,8 @@
 
 Un museo 3D sin final que se recorre en primera persona en el navegador y se arma con Wikipedia.
 
+**Recorrerlo:** https://jdmahecha1.github.io/wikimuseo/ (computador con teclado y ratón).
+
 - Cada artículo es una sala.
 - Las imágenes del artículo cuelgan en las paredes como cuadros, con su pie de foto, su autor y su licencia.
 - El resumen va en un atril a la entrada y cada sección tiene su placa.
@@ -43,6 +45,10 @@ npm run test:e2e    # Playwright: caminar de puerta en puerta, memoria, vestíbu
 ```
 
 Las pruebas no salen a la red: usan respuestas reales de Wikipedia grabadas en `tests/fixtures` con `npm run fixtures`.
+
+## Licencia
+
+El código es de toriikarii, con todos los derechos reservados (ver [LICENSE](LICENSE)). El contenido de Wikipedia y de Commons conserva sus propias licencias.
 
 ## Créditos
 

@@ -1,0 +1,32 @@
+Wikimuseo
+Copyright (c) 2026 toriikarii. Todos los derechos reservados.
+
+Este repositorio es público para que el museo se pueda recorrer y su código se
+pueda leer. Que sea público no concede ninguna licencia de uso.
+
+Lo que sí está permitido:
+- Recorrer Wikimuseo en https://jdmahecha1.github.io/wikimuseo/
+- Ver el código en GitHub y hacer "fork" dentro de GitHub, en la medida en
+  que lo permiten los Términos de servicio de GitHub.
+
+Lo que no está permitido sin permiso escrito de toriikarii:
+- Copiar, modificar, publicar, distribuir, sublicenciar o vender este
+  software, su historia o su código, en todo o en parte, ni obras derivadas
+  de él.
+
+Contenido de terceros
+Esta licencia no cubre el contenido de Wikipedia ni de Wikimedia Commons.
+Los textos de Wikipedia, incluidas las respuestas grabadas en tests/fixtures,
+están bajo CC BY-SA 4.0. Cada imagen de Commons conserva la licencia y el
+autor que muestra su cartela. La letra Source Serif 4 está bajo la SIL Open
+Font License.
+
+Contribuciones
+Quien envía una contribución a este repositorio (commits o pull requests)
+otorga a toriikarii una licencia perpetua, mundial, gratuita, irrevocable y
+no exclusiva para usar, modificar, distribuir, sublicenciar y comercializar
+esa contribución como parte de Wikimuseo, y declara que tiene derecho a
+otorgarla. El autor de cada contribución conserva su reconocimiento en el
+historial del proyecto.
+
+EL SOFTWARE SE ENTREGA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO.

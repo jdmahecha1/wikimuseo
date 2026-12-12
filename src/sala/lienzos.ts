@@ -162,9 +162,13 @@ export function rotulo(titulo: string, w = 2048, h = 220): THREE.CanvasTexture {
   g.clearRect(0, 0, w, h);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const t = ajustarTexto(titulo, medirCon(500), w - 80, h, 130, 60, 1.05);
+  // Una sola línea: se achica la letra hasta que quepa y, si ni así, se corta con puntos suspensivos.
+  const MIN = 56;
+  let tam = 130;
+  while (tam > MIN && medirCon(500)(tam)(titulo) > w - 80) tam -= 4;
+  const linea = medirCon(500)(tam)(titulo) <= w - 80 ? titulo : ajustarTexto(titulo, medirCon(500), w - 80, MIN, MIN, MIN, 1).lineas[0];
   g.fillStyle = '#4a3f33';
-  g.font = `500 ${t.tam}px ${SERIF}`;
-  g.fillText(t.lineas.join(' '), w / 2, h / 2);
+  g.font = `500 ${tam}px ${SERIF}`;
+  g.fillText(linea, w / 2, h / 2);
   return textura(c);
 }

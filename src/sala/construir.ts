@@ -66,7 +66,7 @@ export class SalaMalla {
   letreroEntrada: Letrero | null = null;
   readonly cuadros: CuadroMalla[] = [];
   private propios: { dispose(): void }[] = [];
-  private bitmaps: ImageBitmap[] = [];
+  private bitmaps = new Set<ImageBitmap>();
   private abortar = new AbortController();
   private viva = true;
 
@@ -214,8 +214,9 @@ export class SalaMalla {
       mancha.position.set(0, 0.45, 0.002);
       mancha.renderOrder = 1;
       const tarjeta = this.plano(0.42, 0.26, new THREE.MeshBasicMaterial({ color: 0xf6f1e7 }));
+      // Cartela a la derecha del marco, a la altura de la vista (1,15 m del piso).
       const derecha = c.ancho / 2 + 0.15 + 0.26;
-      tarjeta.position.set(derecha, -c.alto / 2 + 0.13 - 0.15, 0.003);
+      tarjeta.position.set(derecha, 1.15 - c.y, 0.003);
       g.add(mancha, marco, paspartu, lienzo, tarjeta);
       this.grupo.add(g);
       this.cuadros.push({ malla: lienzo, imagen: c.imagen });
@@ -240,7 +241,13 @@ export class SalaMalla {
     return malla;
   }
 
-  private pintar(malla: THREE.Mesh, t: THREE.Texture): void {
+  /** Pone una textura de canvas que no cambia más: tras subirla a la GPU se suelta la copia en RAM. */
+  private pintar(malla: THREE.Mesh, t: THREE.CanvasTexture): void {
+    t.onUpdate = () => {
+      const c = t.image as HTMLCanvasElement;
+      c.width = c.height = 0;
+      t.onUpdate = null;
+    };
     const mat = malla.material as THREE.MeshBasicMaterial;
     mat.map = this.propio(t);
     mat.color.set(0xffffff);
@@ -256,15 +263,16 @@ export class SalaMalla {
     t.anisotropy = 4;
     // En el pasillo el techo es bajo: el letrero va más chico, justo sobre el marco.
     const ancho = haciaAtras ? 1.3 : 1.9;
-    const malla = this.plano(ancho, ancho * (190 / 760), this.propio(new THREE.MeshBasicMaterial({ map: t })));
+    const malla = this.plano(ancho, ancho * (190 / 760), new THREE.MeshBasicMaterial({ map: t }));
     colgar(malla, p, haciaAtras ? PUERTA_ALTO + 0.2 : PUERTA_ALTO + 0.5, haciaAtras ? 0.11 : CARA + 0.01);
     const l: Letrero = { lienzo: c, textura: t, destino, estado: '\u0000' };
-    encolar(() => this.viva && this.actualizarLetrero(l, ''));
+    encolar(() => this.viva && this.actualizarLetrero(l, '', true));
     return l;
   }
 
-  actualizarLetrero(l: Letrero, estado: string): void {
-    if (l.estado === estado) return;
+  actualizarLetrero(l: Letrero, estado: string, primera = false): void {
+    // Hasta que la cola lo dibuje por primera vez no se pinta aquí: así no se dibujan diez letreros en un solo cuadro.
+    if (l.estado === estado || (l.estado === '\u0000' && !primera)) return;
     l.estado = estado;
     dibujarLetrero(l.lienzo.getContext('2d')!, l.lienzo.width, l.lienzo.height, l.destino, estado);
     l.textura.needsUpdate = true;
@@ -274,7 +282,7 @@ export class SalaMalla {
     descargarImagen(url, this.abortar.signal).then(
       (bmp) => {
         if (!this.viva) return bmp.close();
-        this.bitmaps.push(bmp);
+        this.bitmaps.add(bmp);
         encolar(() => {
           if (!this.viva) return;
           const t = this.propio(new THREE.Texture(bmp));
@@ -306,7 +314,11 @@ export class SalaMalla {
     for (const x of this.propios) x.dispose();
     for (const b of this.bitmaps) b.close();
     this.propios = [];
-    this.bitmaps = [];
+    this.bitmaps.clear();
     this.grupo.removeFromParent();
+    this.grupo.clear();
+    this.cuadros.length = 0;
+    this.hojas.clear();
+    this.letreros.clear();
   }
 }

@@ -153,10 +153,17 @@ export function piezas(a: Pick<Articulo, 'secciones' | 'imagenes'>): Pieza[] {
   return salida;
 }
 
-/** Orden en que las puertas toman ranuras: el fondo primero, luego los extremos lejanos de las paredes laterales. */
-function ordenPuertas(rs: Ranura[]): Ranura[] {
+/** Ranura del centro del muro del fondo: lo primero que se ve al entrar. */
+function centroNorte(rs: Ranura[]): Ranura | undefined {
   const norte = rs.filter((r) => r.pared === 1);
-  const centro = norte.length ? [norte[Math.floor(norte.length / 2)], ...norte.filter((_, i) => i !== Math.floor(norte.length / 2))] : [];
+  return norte[Math.floor(norte.length / 2)];
+}
+
+/** Orden en que las puertas toman ranuras: el fondo primero, luego los extremos lejanos de las paredes laterales. */
+function ordenPuertas(rs: Ranura[], reservada?: Ranura): Ranura[] {
+  const norte = rs.filter((r) => r.pared === 1 && r !== reservada);
+  const centroPrimero = norte.length ? [norte[Math.floor(norte.length / 2)], ...norte.filter((_, i) => i !== Math.floor(norte.length / 2))] : [];
+  const centro = reservada ? norte : centroPrimero;
   const oeste = rs.filter((r) => r.pared === 0).reverse();
   const este = rs.filter((r) => r.pared === 2);
   const lados: Ranura[] = [];
@@ -182,8 +189,13 @@ export function disponer(a: Pick<Articulo, 'titulo' | 'resumen' | 'secciones' | 
   const contenido = piezas(a);
   const fondo = fondoPara(nPuertas + contenido.length);
   const todas = ranuras(fondo);
-  const paraPuertas = ordenPuertas(todas).slice(0, nPuertas);
-  const usadas = new Set(paraPuertas);
+  // La imagen principal (la primera del artículo) va en el centro del fondo, frente a la entrada.
+  const iPrincipal = contenido.findIndex((p) => p.tipo === 'imagen');
+  const reservada = iPrincipal >= 0 ? centroNorte(todas) : undefined;
+  const principal = reservada ? contenido.splice(iPrincipal, 1)[0] : undefined;
+  const paraPuertas = ordenPuertas(todas, reservada).slice(0, nPuertas);
+  const usadas = new Set<Ranura>(paraPuertas);
+  if (reservada) usadas.add(reservada);
 
   const puertas: Puerta[] = paraPuertas.map((r, i) => ({
     x: r.x,
@@ -196,6 +208,9 @@ export function disponer(a: Pick<Articulo, 'titulo' | 'resumen' | 'secciones' | 
 
   const cuadros: Cuadro[] = [];
   const placas: Placa[] = [];
+  if (reservada && principal?.tipo === 'imagen') {
+    cuadros.push({ ...medidaCuadro(principal.imagen, reservada.ancho, true), x: reservada.x, z: reservada.z, rot: reservada.rot, imagen: principal.imagen });
+  }
   const libres = todas.filter((r) => !usadas.has(r));
   contenido.slice(0, libres.length).forEach((p, i) => {
     const r = libres[i];
@@ -219,9 +234,9 @@ export function disponer(a: Pick<Articulo, 'titulo' | 'resumen' | 'secciones' | 
 }
 
 /** Tamaño del cuadro según la proporción de la imagen, sin pasarse del ancho de la ranura ni de la altura cómoda. */
-export function medidaCuadro(img: Pick<Imagen, 'ancho' | 'alto'>, anchoRanura: number): { ancho: number; alto: number; y: number } {
-  const maxAncho = Math.min(2.4, anchoRanura - 0.9);
-  const maxAlto = 2.1;
+export function medidaCuadro(img: Pick<Imagen, 'ancho' | 'alto'>, anchoRanura: number, principal = false): { ancho: number; alto: number; y: number } {
+  const maxAncho = Math.min(principal ? 3.4 : 2.4, anchoRanura - 0.9);
+  const maxAlto = principal ? 2.5 : 2.1;
   const prop = img.ancho / img.alto;
   let ancho = maxAncho;
   let alto = ancho / prop;
@@ -229,7 +244,7 @@ export function medidaCuadro(img: Pick<Imagen, 'ancho' | 'alto'>, anchoRanura: n
     alto = maxAlto;
     ancho = alto * prop;
   }
-  return { ancho, alto, y: 1.75 };
+  return { ancho, alto, y: principal ? Math.max(1.75, alto / 2 + 0.75) : 1.75 };
 }
 
 /** Muros de la sala con huecos en puertas y entrada, más las paredes del pasillo de entrada. */

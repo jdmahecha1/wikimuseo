@@ -36,6 +36,7 @@ export async function descargarImagen(url: string, senal: AbortSignal): Promise<
     const r = await fetch(url, { mode: 'cors', signal: senal });
     if (!r.ok) throw new Error(`imagen ${r.status}`);
     const blob = await r.blob();
+    senal.throwIfAborted();
     return await createImageBitmap(blob, { imageOrientation: 'flipY' });
   } finally {
     activas--;

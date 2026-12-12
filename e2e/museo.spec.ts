@@ -33,7 +33,7 @@ async function prepararRed(page: Page) {
 const estado = (page: Page) => page.evaluate(() => (window as any).__museo.estado() as Estado);
 
 async function entrar(page: Page, ruta: string) {
-  await page.goto(`/?prueba${ruta}`);
+  await page.goto(`/?prueba&ligero${ruta}`);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect.poll(async () => (await estado(page)).estado).toBe('lista');
 }
@@ -160,7 +160,7 @@ test('mirar un cuadro muestra su pie, autor y licencia', async ({ page }) => {
 
 test('un artículo que no existe vuelve al vestíbulo', async ({ page }) => {
   await prepararRed(page);
-  await page.goto('/?prueba#/es/Esto_no_existe');
+  await page.goto('/?prueba&ligero#/es/Esto_no_existe');
   await expect(page.locator('#aviso')).toContainText('Esto no existe');
   await expect.poll(async () => (await estado(page)).sala, { timeout: 20_000 }).toBe('Wikimuseo');
 });

@@ -6,7 +6,8 @@ const chrome = { channel: process.env.CI ? undefined : 'chrome', launchOptions: 
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 120_000,
+  // En CI el WebGL va por software en un runner de 2 núcleos: más margen.
+  timeout: process.env.CI ? 300_000 : 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,

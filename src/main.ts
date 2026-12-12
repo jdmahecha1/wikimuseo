@@ -17,6 +17,8 @@ import type { Imagen } from './wiki/tipos';
 
 const params = new URLSearchParams(location.search);
 const PRUEBA = params.has('prueba');
+// Para las pruebas en máquinas sin GPU: poca resolución, se dibuja 1 de cada 6 cuadros y el tiempo avanza a pasos largos.
+const LIGERO = PRUEBA && params.has('ligero');
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
 // ---------- Estado del idioma y del punto de partida (#/es/Faro) ----------
@@ -43,7 +45,7 @@ const fuente = (): Fuente => {
 // ---------- Escena ----------
 const lienzo = $<HTMLCanvasElement>('#escena');
 const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: devicePixelRatio <= 1, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setPixelRatio(LIGERO ? 0.4 : Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const escena = new THREE.Scene();
 escena.background = new THREE.Color(0x1d1915);
@@ -322,7 +324,7 @@ const fps = { cuenta: 0, desde: performance.now(), valor: 0 };
 function bucle(ahora: number): void {
   requestAnimationFrame(bucle);
   // Con menos de 10 cuadros por segundo el mundo va más lento en vez de dar saltos.
-  const dt = Math.min(0.1, (ahora - antes) / 1000);
+  const dt = Math.min(LIGERO ? 0.25 : 0.1, (ahora - antes) / 1000);
   antes = ahora;
   cuadro++;
   if (recorrido.actual.estado === 'lista' || recorrido.actual.estado === 'error') {
@@ -342,7 +344,7 @@ function bucle(ahora: number): void {
   camara.rotation.set(jugador.pitch, jugador.yaw, 0);
   if (cuadro % 6 === 0 && !pausado) actualizarFicha();
   // En pausa se dibuja menos para no gastar batería.
-  if (!pausado || cuadro % 4 === 0) renderer.render(escena, camara);
+  if (LIGERO ? cuadro % 6 === 0 : !pausado || cuadro % 4 === 0) renderer.render(escena, camara);
   fps.cuenta++;
   if (ahora - fps.desde > 1000) {
     fps.valor = Math.round((fps.cuenta * 1000) / (ahora - fps.desde));

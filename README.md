@@ -4,6 +4,8 @@ Un museo 3D sin final que se recorre en primera persona en el navegador y se arm
 
 **Recorrerlo:** https://jdmahecha1.github.io/wikimuseo/ (computador con teclado y ratón).
 
+![Recorrido por la sala del artículo Faro, con fotos de faros en las paredes, hasta cruzar una puerta](docs/recorrido.gif)
+
 - Cada artículo es una sala.
 - Las imágenes del artículo cuelgan en las paredes como cuadros, con su pie de foto, su autor y su licencia.
 - El resumen va en un atril a la entrada y cada sección tiene su placa.
